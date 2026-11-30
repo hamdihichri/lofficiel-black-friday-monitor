@@ -11,7 +11,23 @@ from urllib3.util.retry import Retry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-BASE_URL = "https://lofficielshop.tn/fr/1002-black-friday"
+SITES = [
+    {
+        "id": "lofficiel",
+        "name": "L'Officiel Shop",
+        "base_url": "https://lofficielshop.tn/fr/1002-black-friday",
+        "key_prefix": "",  # Preserve existing keys in seen_products.json
+        "max_pages": 10,
+    },
+    {
+        "id": "spacenet",
+        "name": "Spacenet",
+        "base_url": "https://spacenet.tn/970-black-friday",
+        "key_prefix": "spacenet:",
+        "max_pages": 25,
+    },
+]
+
 STATE_FILE = "seen_products.json"
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -56,8 +72,15 @@ def create_session():
     return session
 
 
+def clean_text(text):
+    """Normalize non-breaking spaces and whitespace in scraped strings."""
+    if not text:
+        return text
+    return text.replace("\xa0", " ").replace("\u202f", " ").strip()
+
+
 def parse_price(price_str):
-    """Parse a formatted price string like '1 199,000 TND' into a float, or None."""
+    """Parse a formatted price string like '1 199,000 TND' or '6 339,000 DT' into a float."""
     if not price_str:
         return None
     cleaned = re.sub(r"[^\d,.]", "", price_str).replace(",", ".")
@@ -106,6 +129,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
     title = html.escape(product["title"])
     price = html.escape(product["price"])
     url = html.escape(product["url"], quote=True)
+    site_name = html.escape(product.get("site", "L'Officiel Shop"))
 
     if alert_type == "price_drop":
         header = "📉 <b>Baisse de Prix Détectée !</b>"
@@ -125,6 +149,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
     text = (
         f"{header}\n"
         f"{badge_line}\n"
+        f"🏪 <b>Boutique:</b> {site_name}\n"
         f"🏷️ <b>Produit:</b> {title}\n\n"
         f"💰 <b>Prix Promo:</b> {price}\n"
     )
@@ -146,7 +171,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
 
     primini_url = html.escape(f"https://primini.tn/?query={quote(product['title'])}", quote=True)
     text += (
-        f"\n🔗 <a href='{url}'>👉 Voir sur l'Officiel Shop</a>\n\n"
+        f"\n🔗 <a href='{url}'>👉 Voir sur {site_name}</a>\n\n"
         f"🔍 <a href='{primini_url}'>Comparer sur Primini</a>"
     )
     return text
@@ -191,60 +216,68 @@ def send_telegram_alert(session, product, alert_type="new", old_price=None, disc
         logging.error(f"Failed to send Telegram message: {e}")
 
 
-def scrape_all_black_friday_products(session):
+def scrape_site_products(session, site):
     """
-    Scrapes the Black Friday category sorted by newest additions (date_add.desc),
+    Scrapes a PrestaShop Black Friday category sorted by newest additions (date_add.desc),
     automatically following pagination across all available pages.
     """
-    all_products = {}
+    site_products = {}
     page = 1
-    max_pages = 10  # Safety limit
+    max_pages = site["max_pages"]
+    base_url = site["base_url"]
+    key_prefix = site["key_prefix"]
 
     while page <= max_pages:
-        url = f"{BASE_URL}?order=product.date_add.desc&page={page}"
-        logging.info(f"Scanning page {page}: {url}")
+        url = f"{base_url}?order=product.date_add.desc&page={page}"
+        logging.info(f"[{site['name']}] Scanning page {page}: {url}")
 
         try:
             response = session.get(url, timeout=20)
             response.raise_for_status()
         except Exception as e:
-            logging.error(f"Failed to fetch page {page}: {e}")
+            logging.error(f"[{site['name']}] Failed to fetch page {page}: {e}")
             break
 
         soup = BeautifulSoup(response.text, "html.parser")
-        articles = soup.select("article.product-miniature, [data-id-product]")
+        articles = soup.select("article.product-miniature, div.product-miniature[data-id-product]")
 
         if not articles:
-            logging.info(f"No products found on page {page}. Stopping pagination.")
+            logging.info(f"[{site['name']}] No products found on page {page}. Stopping pagination.")
             break
 
         page_count = 0
         for item in articles:
             prod_id = item.get("data-id-product")
 
-            title_elem = item.select_one("a.product_name, .product-title a, h3 a")
+            title_elem = item.select_one("a.product_name, .product_name a, .product-title a, h3 a")
             price_elem = item.select_one(".price, .price-sale")
             reg_price_elem = item.select_one(".regular-price")
             discount_elem = item.select_one(".discount-amount, .product-flag .discount")
-            stock_elem = item.select_one(".availability span")
+            stock_elem = item.select_one(".availability span, .product-quantities label")
             img_elem = item.select_one(".product-thumbnail img")
 
             if not title_elem:
                 continue
 
             url_prod = title_elem.get("href", "").strip()
-            title = title_elem.get("title") or title_elem.get_text(strip=True)
-            price = price_elem.get_text(strip=True).replace("\xa0", " ") if price_elem else "N/A"
-            regular_price = reg_price_elem.get_text(strip=True).replace("\xa0", " ") if reg_price_elem else None
-            discount = discount_elem.get_text(strip=True).replace("\xa0", " ") if discount_elem else None
-            stock = stock_elem.get_text(strip=True) if stock_elem else None
-            image_url = img_elem.get("data-full-size-image-url") or img_elem.get("data-src") if img_elem else None
+            title = clean_text(title_elem.get("title") or title_elem.get_text(strip=True))
+            price = clean_text(price_elem.get_text(strip=True)) if price_elem else "N/A"
+            regular_price = clean_text(reg_price_elem.get_text(strip=True)) if reg_price_elem else None
+            discount = clean_text(discount_elem.get_text(strip=True)) if discount_elem else None
+            stock = clean_text(stock_elem.get_text(strip=True)) if stock_elem else None
+            image_url = (
+                img_elem.get("data-full-size-image-url") or img_elem.get("data-src") or img_elem.get("src")
+                if img_elem
+                else None
+            )
 
-            key = str(prod_id) if prod_id else url_prod
+            raw_key = str(prod_id) if prod_id else url_prod
+            key = f"{key_prefix}{raw_key}" if raw_key else None
 
-            if key and url_prod and key not in all_products:
-                all_products[key] = {
+            if key and url_prod and key not in site_products:
+                site_products[key] = {
                     "id": key,
+                    "site": site["name"],
                     "title": title,
                     "price": price,
                     "regular_price": regular_price,
@@ -255,17 +288,17 @@ def scrape_all_black_friday_products(session):
                 }
                 page_count += 1
 
-        logging.info(f"Found {page_count} products on page {page}.")
+        logging.info(f"[{site['name']}] Found {page_count} products on page {page}.")
 
         next_link = soup.select_one('a[rel="next"]:not(.disabled), .pagination a.next:not(.disabled)')
         next_href = next_link.get("href", "").strip() if next_link else ""
         if not next_link or not next_href or next_href.startswith("#") or next_href.startswith("javascript:"):
-            logging.info("Reached last page.")
+            logging.info(f"[{site['name']}] Reached last page.")
             break
 
         page += 1
 
-    return all_products
+    return site_products
 
 
 def should_alert(info, discount_pct):
@@ -280,11 +313,19 @@ def should_alert(info, discount_pct):
 def main():
     seen = load_seen_products()
     session = create_session()
-    current = scrape_all_black_friday_products(session)
-    logging.info(f"Total products found across all pages: {len(current)}.")
 
-    if not current:
-        logging.error("Scraped 0 products. Possible site block or layout change.")
+    all_current = {}
+    site_results = {}
+    for site in SITES:
+        products = scrape_site_products(session, site)
+        logging.info(f"[{site['name']}] Total products found: {len(products)}.")
+        site_results[site["id"]] = products
+        all_current.update(products)
+
+    logging.info(f"Total products found across all sites: {len(all_current)}.")
+
+    if not all_current:
+        logging.error("Scraped 0 products across all sites. Possible site block or layout change.")
         raise SystemExit(1)
 
     if TEST_ALERT:
@@ -293,7 +334,7 @@ def main():
             sample = next(
                 (
                     (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
-                    for info in current.values()
+                    for info in all_current.values()
                     if TEST_QUERY in info.get("title", "").lower()
                 ),
                 None,
@@ -302,73 +343,86 @@ def main():
             sample = next(
                 (
                     (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
-                    for info in current.values()
+                    for info in all_current.values()
                     if info.get("image_url")
                     and (compute_discount_pct(info.get("price"), info.get("regular_price")) or 0) >= MEGA_DEAL_PCT
                 ),
                 None,
             )
         if not sample:
-            first_info = next(iter(current.values()))
+            first_info = next(iter(all_current.values()))
             sample = (first_info, compute_discount_pct(first_info.get("price"), first_info.get("regular_price")))
         info, discount_pct = sample
         logging.info(f"TEST_ALERT enabled: sending sample Telegram alert for {info['title']} (ID: {info['id']})")
         send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
         return
 
-    if not seen:
-        logging.info("Initializing database with existing products (first run).")
-        save_seen_products(current)
-        return
-
     state_changed = False
     alerts_sent = 0
 
-    for prod_id, info in current.items():
-        discount_pct = compute_discount_pct(info.get("price"), info.get("regular_price"))
+    for site in SITES:
+        products = site_results[site["id"]]
+        if not products:
+            continue
 
-        if prod_id not in seen:
-            if should_alert(info, discount_pct):
-                logging.info(f"🚨 BRAND NEW PRODUCT DETECTED: {info['title']} (ID: {prod_id})")
-                send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
-                alerts_sent += 1
-            seen[prod_id] = info
+        prefix = site["key_prefix"]
+        has_seen_for_site = any(
+            (k.startswith(prefix) if prefix else not k.startswith("spacenet:"))
+            for k in seen
+        )
+
+        # First-run initialization per site (avoids spamming all existing products)
+        if not has_seen_for_site:
+            logging.info(f"[{site['name']}] Initializing database with {len(products)} existing products (first run).")
+            seen.update(products)
             state_changed = True
             continue
 
-        prev = seen[prod_id]
-        old_price_str = prev.get("price")
-        new_price_str = info.get("price")
-        old_price = parse_price(old_price_str)
-        new_price = parse_price(new_price_str)
+        for prod_id, info in products.items():
+            discount_pct = compute_discount_pct(info.get("price"), info.get("regular_price"))
 
-        was_in_stock = is_in_stock(prev.get("stock"))
-        now_in_stock = is_in_stock(info.get("stock"))
+            if prod_id not in seen:
+                if should_alert(info, discount_pct):
+                    logging.info(f"🚨 [{site['name']}] BRAND NEW PRODUCT: {info['title']} (ID: {prod_id})")
+                    send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
+                    alerts_sent += 1
+                seen[prod_id] = info
+                state_changed = True
+                continue
 
-        if old_price is not None and new_price is not None and new_price < old_price:
-            if should_alert(info, discount_pct):
-                logging.info(f"📉 PRICE DROP: {info['title']} ({old_price_str} -> {new_price_str})")
-                send_telegram_alert(
-                    session,
-                    info,
-                    alert_type="price_drop",
-                    old_price=old_price_str,
-                    discount_pct=discount_pct,
-                )
-                alerts_sent += 1
-            seen[prod_id] = info
-            state_changed = True
-        elif not was_in_stock and now_in_stock:
-            if should_alert(info, discount_pct):
-                logging.info(f"📦 RESTOCK: {info['title']} (ID: {prod_id})")
-                send_telegram_alert(session, info, alert_type="restock", discount_pct=discount_pct)
-                alerts_sent += 1
-            seen[prod_id] = info
-            state_changed = True
-        elif info != prev:
-            # Keep stored price/stock up to date silently (e.g., price increase or out-of-stock)
-            seen[prod_id] = info
-            state_changed = True
+            prev = seen[prod_id]
+            old_price_str = prev.get("price")
+            new_price_str = info.get("price")
+            old_price = parse_price(old_price_str)
+            new_price = parse_price(new_price_str)
+
+            was_in_stock = is_in_stock(prev.get("stock"))
+            now_in_stock = is_in_stock(info.get("stock"))
+
+            if old_price is not None and new_price is not None and new_price < old_price:
+                if should_alert(info, discount_pct):
+                    logging.info(f"📉 [{site['name']}] PRICE DROP: {info['title']} ({old_price_str} -> {new_price_str})")
+                    send_telegram_alert(
+                        session,
+                        info,
+                        alert_type="price_drop",
+                        old_price=old_price_str,
+                        discount_pct=discount_pct,
+                    )
+                    alerts_sent += 1
+                seen[prod_id] = info
+                state_changed = True
+            elif not was_in_stock and now_in_stock:
+                if should_alert(info, discount_pct):
+                    logging.info(f"📦 [{site['name']}] RESTOCK: {info['title']} (ID: {prod_id})")
+                    send_telegram_alert(session, info, alert_type="restock", discount_pct=discount_pct)
+                    alerts_sent += 1
+                seen[prod_id] = info
+                state_changed = True
+            elif info != prev:
+                # Keep stored price/stock up to date silently (e.g., price increase or out-of-stock)
+                seen[prod_id] = info
+                state_changed = True
 
     if state_changed:
         save_seen_products(seen)
