@@ -22,6 +22,7 @@ MIN_DISCOUNT_PCT = int(os.environ.get("MIN_DISCOUNT_PCT", "0"))
 MEGA_DEAL_PCT = int(os.environ.get("MEGA_DEAL_PCT", "50"))
 IGNORE_OUT_OF_STOCK = os.environ.get("IGNORE_OUT_OF_STOCK", "false").lower() == "true"
 TEST_ALERT = os.environ.get("TEST_ALERT", "false").lower() == "true"
+TEST_QUERY = os.environ.get("TEST_QUERY", "").strip().lower()
 WATCHLIST_KEYWORDS = [
     kw.strip().lower()
     for kw in os.environ.get("WATCHLIST_KEYWORDS", "").split(",")
@@ -287,15 +288,26 @@ def main():
         raise SystemExit(1)
 
     if TEST_ALERT:
-        sample = next(
-            (
-                (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
-                for info in current.values()
-                if info.get("image_url")
-                and (compute_discount_pct(info.get("price"), info.get("regular_price")) or 0) >= MEGA_DEAL_PCT
-            ),
-            None,
-        )
+        sample = None
+        if TEST_QUERY:
+            sample = next(
+                (
+                    (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
+                    for info in current.values()
+                    if TEST_QUERY in info.get("title", "").lower()
+                ),
+                None,
+            )
+        if not sample:
+            sample = next(
+                (
+                    (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
+                    for info in current.values()
+                    if info.get("image_url")
+                    and (compute_discount_pct(info.get("price"), info.get("regular_price")) or 0) >= MEGA_DEAL_PCT
+                ),
+                None,
+            )
         if not sample:
             first_info = next(iter(current.values()))
             sample = (first_info, compute_discount_pct(first_info.get("price"), first_info.get("regular_price")))

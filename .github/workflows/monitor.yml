@@ -8,6 +8,11 @@ on:
         required: false
         default: false
         type: boolean
+      test_query:
+        description: 'Optional product name filter for test_alert (e.g. mibro lite 3 pro)'
+        required: false
+        default: ''
+        type: string
   repository_dispatch:
     types: [cron_trigger]
 
@@ -44,6 +49,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_ALERT: ${{ inputs.test_alert || 'false' }}
+          TEST_QUERY: ${{ inputs.test_query || '' }}
         run: |
           python monitor.py
 
