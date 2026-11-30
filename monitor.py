@@ -145,7 +145,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
 
     primini_url = html.escape(f"https://primini.tn/?query={quote(product['title'])}", quote=True)
     text += (
-        f"\n🔗 <a href='{url}'>👉 Voir sur l'Officiel Shop</a>\n"
+        f"\n🔗 <a href='{url}'>👉 Voir sur l'Officiel Shop</a>\n\n"
         f"🔍 <a href='{primini_url}'>Comparer sur Primini</a>"
     )
     return text
