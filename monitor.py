@@ -26,7 +26,7 @@ SITES = [
         "base_url": "https://spacenet.tn/970-black-friday",
         "key_prefix": "spacenet:",
         "max_pages": 25,
-        "min_discount_pct": 50,
+        "min_discount_pct": 35,
     },
 ]
 
