@@ -18,6 +18,7 @@ SITES = [
         "base_url": "https://lofficielshop.tn/fr/1002-black-friday",
         "key_prefix": "",  # Preserve existing keys in seen_products.json
         "max_pages": 10,
+        "min_discount_pct": 0,
     },
     {
         "id": "spacenet",
@@ -25,6 +26,7 @@ SITES = [
         "base_url": "https://spacenet.tn/970-black-friday",
         "key_prefix": "spacenet:",
         "max_pages": 25,
+        "min_discount_pct": 50,
     },
 ]
 
@@ -301,11 +303,12 @@ def scrape_site_products(session, site):
     return site_products
 
 
-def should_alert(info, discount_pct):
+def should_alert(info, discount_pct, site_min_discount=0):
     """Apply optional discount threshold and stock filters."""
     if IGNORE_OUT_OF_STOCK and not is_in_stock(info.get("stock")):
         return False
-    if MIN_DISCOUNT_PCT > 0 and (discount_pct is None or discount_pct < MIN_DISCOUNT_PCT):
+    min_pct = max(MIN_DISCOUNT_PCT, site_min_discount)
+    if min_pct > 0 and (discount_pct is None or discount_pct < min_pct):
         return False
     return True
 
@@ -378,11 +381,12 @@ def main():
             state_changed = True
             continue
 
+        site_min_discount = site.get("min_discount_pct", 0)
         for prod_id, info in products.items():
             discount_pct = compute_discount_pct(info.get("price"), info.get("regular_price"))
 
             if prod_id not in seen:
-                if should_alert(info, discount_pct):
+                if should_alert(info, discount_pct, site_min_discount):
                     logging.info(f"🚨 [{site['name']}] BRAND NEW PRODUCT: {info['title']} (ID: {prod_id})")
                     send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
                     alerts_sent += 1
@@ -400,7 +404,7 @@ def main():
             now_in_stock = is_in_stock(info.get("stock"))
 
             if old_price is not None and new_price is not None and new_price < old_price:
-                if should_alert(info, discount_pct):
+                if should_alert(info, discount_pct, site_min_discount):
                     logging.info(f"📉 [{site['name']}] PRICE DROP: {info['title']} ({old_price_str} -> {new_price_str})")
                     send_telegram_alert(
                         session,
@@ -413,7 +417,7 @@ def main():
                 seen[prod_id] = info
                 state_changed = True
             elif not was_in_stock and now_in_stock:
-                if should_alert(info, discount_pct):
+                if should_alert(info, discount_pct, site_min_discount):
                     logging.info(f"📦 [{site['name']}] RESTOCK: {info['title']} (ID: {prod_id})")
                     send_telegram_alert(session, info, alert_type="restock", discount_pct=discount_pct)
                     alerts_sent += 1
