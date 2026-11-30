@@ -124,7 +124,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
     text = (
         f"{header}\n"
         f"{badge_line}\n"
-        f"🏷️ <b>Produit:</b> {title}\n"
+        f"🏷️ <b>Produit:</b> {title}\n\n"
         f"💰 <b>Prix Promo:</b> {price}\n"
     )
     if alert_type == "price_drop" and old_price:
@@ -141,7 +141,7 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
         text += f"📉 <b>Remise:</b> {html.escape(product['discount'])}\n"
 
     if product.get("stock"):
-        text += f"📦 <b>Disponibilité:</b> {html.escape(product['stock'])}\n"
+        text += f"\n📦 <b>Disponibilité:</b> {html.escape(product['stock'])}\n"
 
     primini_url = html.escape(f"https://primini.tn/?query={quote(product['title'])}", quote=True)
     text += (
