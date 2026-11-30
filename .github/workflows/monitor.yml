@@ -2,21 +2,32 @@ name: Black Friday Product Monitor
 
 on:
   workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 'Send 1 sample Telegram alert using the new format'
+        required: false
+        default: false
+        type: boolean
   repository_dispatch:
     types: [cron_trigger]
 
 permissions:
   contents: write
 
+concurrency:
+  group: black-friday-monitor
+  cancel-in-progress: false
+
 jobs:
   check-and-notify:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -32,6 +43,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_ALERT: ${{ inputs.test_alert || 'false' }}
         run: |
           python monitor.py
 
