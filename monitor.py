@@ -332,32 +332,41 @@ def main():
         raise SystemExit(1)
 
     if TEST_ALERT:
-        sample = None
-        if TEST_QUERY:
-            sample = next(
-                (
-                    (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
-                    for info in all_current.values()
-                    if TEST_QUERY in info.get("title", "").lower()
-                ),
-                None,
+        for site in SITES:
+            products = site_results[site["id"]]
+            site_min_discount = site.get("min_discount_pct", 0)
+            candidates = [
+                (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
+                for info in products.values()
+                if should_alert(
+                    info,
+                    compute_discount_pct(info.get("price"), info.get("regular_price")),
+                    site_min_discount,
+                )
+            ]
+            sample = None
+            if TEST_QUERY:
+                sample = next(
+                    (
+                        pair
+                        for pair in candidates
+                        if TEST_QUERY in pair[0].get("title", "").lower()
+                    ),
+                    None,
+                )
+            if not sample and candidates:
+                sample = next((pair for pair in candidates if pair[0].get("image_url")), candidates[0])
+            if not sample:
+                logging.warning(
+                    f"[{site['name']}] TEST_ALERT: no product matched filter rules (min_discount_pct={site_min_discount}%)."
+                )
+                continue
+            info, discount_pct = sample
+            logging.info(
+                f"[{site['name']}] TEST_ALERT (min_discount={site_min_discount}%, actual={discount_pct}%): "
+                f"sending sample Telegram alert for {info['title']} (ID: {info['id']})"
             )
-        if not sample:
-            sample = next(
-                (
-                    (info, compute_discount_pct(info.get("price"), info.get("regular_price")))
-                    for info in all_current.values()
-                    if info.get("image_url")
-                    and (compute_discount_pct(info.get("price"), info.get("regular_price")) or 0) >= MEGA_DEAL_PCT
-                ),
-                None,
-            )
-        if not sample:
-            first_info = next(iter(all_current.values()))
-            sample = (first_info, compute_discount_pct(first_info.get("price"), first_info.get("regular_price")))
-        info, discount_pct = sample
-        logging.info(f"TEST_ALERT enabled: sending sample Telegram alert for {info['title']} (ID: {info['id']})")
-        send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
+            send_telegram_alert(session, info, alert_type="new", discount_pct=discount_pct)
         return
 
     state_changed = False
