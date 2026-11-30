@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+from urllib.parse import quote_plus
 import requests
 from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
@@ -142,7 +143,11 @@ def build_alert_text(product, alert_type="new", old_price=None, discount_pct=Non
     if product.get("stock"):
         text += f"📦 <b>Disponibilité:</b> {html.escape(product['stock'])}\n"
 
-    text += f"\n🔗 <a href='{url}'>👉 Cliquez ici pour voir le produit</a>"
+    primini_url = html.escape(f"https://primini.tn/search?q={quote_plus(product['title'])}", quote=True)
+    text += (
+        f"\n🔗 <a href='{url}'>👉 Voir sur l'Officiel Shop</a>\n"
+        f"🔍 <a href='{primini_url}'>Comparer sur Primini</a>"
+    )
     return text
 
 
