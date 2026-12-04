@@ -6674,5 +6674,38 @@
     "stock": "En stock",
     "url": "https://spacenet.tn/scooter-electrique/96475-scooter-electrique-wattgo-wg016-1000w-bleu.html",
     "image_url": "https://spacenet.tn/396279-home_default/scooter-electrique-wattgo-wg016-1000w-bleu.jpg"
+  },
+  "spacenet:95256": {
+    "id": "spacenet:95256",
+    "site": "Spacenet",
+    "title": "Chauffage Électrique R.1191 800W Blanc",
+    "price": "36,000 DT",
+    "regular_price": null,
+    "discount": null,
+    "stock": "En stock",
+    "url": "https://spacenet.tn/chauffage-tunisie/95256-chauffage-electrique-r1191-800w-blanc.html",
+    "image_url": "https://spacenet.tn/396281-home_default/chauffage-electrique-r1191-800w-blanc.jpg"
+  },
+  "spacenet:95041": {
+    "id": "spacenet:95041",
+    "site": "Spacenet",
+    "title": "Radiateur à Bain D'huile Condor CBH1125C2NB 11 Eléments 2000W Blanc",
+    "price": "259,000 DT",
+    "regular_price": null,
+    "discount": null,
+    "stock": "En stock",
+    "url": "https://spacenet.tn/radiateur-a-bain-d-huile/95041-radiateur-a-bain-d-huile-condor-cbh1125c2nb-11-elements-2000w-blanc.html",
+    "image_url": "https://spacenet.tn/396291-home_default/radiateur-a-bain-d-huile-condor-cbh1125c2nb-11-elements-2000w-blanc.jpg"
+  },
+  "spacenet:95037": {
+    "id": "spacenet:95037",
+    "site": "Spacenet",
+    "title": "Radiateur à Bain D'huile Condor CBH920C2NB 9 Eléments 2000W Blanc",
+    "price": "219,000 DT",
+    "regular_price": null,
+    "discount": null,
+    "stock": "En stock",
+    "url": "https://spacenet.tn/radiateur-a-bain-d-huile/95037-radiateur-a-bain-d-huile-condor-cbh920c2nb-9-elements-2000w-blanc.html",
+    "image_url": "https://spacenet.tn/396289-home_default/radiateur-a-bain-d-huile-condor-cbh920c2nb-9-elements-2000w-blanc.jpg"
   }
 }
